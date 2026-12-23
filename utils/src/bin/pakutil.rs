@@ -4,7 +4,8 @@ use clap::{
 };
 use lbee_utils::{to_pretty_size, version};
 use luca_pak::Pak;
-use std::{fs, path::PathBuf, process::exit};
+use std::{fs, os::unix::fs::MetadataExt, path::PathBuf, process::exit};
+use owo_colors::OwoColorize;
 
 /// Utility to maniuplate PAK archive files from the LUCA System game engine by
 /// Prototype Ltd.
@@ -62,7 +63,10 @@ enum Commands {
     },
 
     /// List all entries in a PAK file with some extra information
-    List,
+    List  {
+        #[arg(short, long, default_value_t = false)]
+        all_files: bool,
+    },
 }
 
 fn main() {
@@ -79,6 +83,8 @@ fn main() {
         Ok(pak) => pak,
         Err(err) => fmt_error(&format!("Could not open PAK file: {}", err)).exit(),
     };
+
+    let size = fs::metadata(pak.path()).unwrap().size();
 
     let command = match cli.command {
         Some(c) => c,
@@ -183,21 +189,28 @@ fn main() {
 
             pak.save(&output).unwrap();
         }
-        Commands::List => {
-            print!("{}:", pak.path().to_string_lossy());
+        Commands::List {
+            all_files,
+        } => {
+            print!("{}:", pak.path().to_string_lossy().cyan());
             print!(" {} entries", pak.header().entry_count());
             print!(", starting id {}", pak.header().id_start());
             print!(", block size {} kiB", pak.header().block_size() / 1024);
             print!(", data offset {} kiB", pak.header().data_offset() / 1024);
-            println!("\n");
-            println!("Entries:");
-            for entry in pak.entries() {
-                print!("{:<2}", entry.index());
-                print!(" {:<12}:", entry.name().clone().unwrap_or("NO NAME".to_string()));
-                print!(" {} file", entry.file_type());
-                print!(", {:>7}", to_pretty_size(entry.len() as u64));
-                print!(", id {}", entry.id());
+            print!(", size {}", to_pretty_size(size));
+            println!();
+
+            if all_files {
                 println!();
+                println!("{}", "Entries:".green());
+                for entry in pak.entries() {
+                    print!("{:<3}", entry.index().yellow());
+                    print!(" {:<20}:", entry.name().clone().unwrap_or("".to_string()));
+                    print!(" {} file", entry.file_type());
+                    print!(", {:>7}", to_pretty_size(entry.len() as u64));
+                    print!(", id {}", entry.id().bright_yellow());
+                    println!();
+                }
             }
         }
     }

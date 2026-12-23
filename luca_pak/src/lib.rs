@@ -1,7 +1,7 @@
 pub mod entry;
 pub mod header;
 
-use byteorder::{ReadBytesExt, WriteBytesExt, LE};
+use byteorder::{LE, LittleEndian, ReadBytesExt, WriteBytesExt};
 use header::Header;
 use log::{debug, info};
 use std::{
@@ -132,32 +132,45 @@ impl Pak {
         }
 
         // Read all unknown_data1
-        let mut unknown_data1 = None;
+        // TODO: This appears to be some sort of dimension data!
+        let mut unknown_data1 = Vec::new();
         if header.flags.has_unknown_data1() {
             debug!("READING: unknown_data1");
-            unknown_data1 = Some(Vec::new());
             let mut buf = [0u8; 12];
             for _ in 0..header.entry_count() {
                 input.read_exact(&mut buf)?;
 
-                unknown_data1.as_mut().unwrap().push(buf);
+                unknown_data1.push(buf);
             }
         }
 
         // Read all the file names
-        let mut file_names = None;
+        let mut file_names = Vec::new();
         let mut subdirectory = None;
         if header.flags.has_names() {
             debug!("READING: file_names");
             if header.subdir_offset != 0 {
                 subdirectory = Some(read_cstring(&mut input)?);
             }
-            file_names = Some(Vec::new());
+
             for _ in 0..header.entry_count() {
                 let strbuf = read_cstring(&mut input)?;
-                file_names.as_mut().unwrap().push(strbuf.clone());
+                file_names.push(strbuf.clone());
             }
         }
+
+        let mut underlays = Vec::new();
+        // if header.flags.has_names() {
+        //     debug!("READING: unknown_data1");
+        //     for _ in 0..header.entry_count() {
+        //         let first = input.read_u16::<LittleEndian>()?;
+        //         let second = input.read_u16::<LittleEndian>()?;
+        //
+        //         //underlays.push((first, second));
+        //     }
+        // }
+
+        debug!("post header size {} - {}", header.data_offset(), input.stream_position()?);
 
         let unknown_post_header_size = header.data_offset() as u64 - input.stream_position()?;
         let mut unknown_post_header = vec![0u8; unknown_post_header_size as usize];
@@ -181,26 +194,15 @@ impl Pak {
             let mut data = vec![0u8; offset_info.length as usize];
             input.read_exact(&mut data).unwrap();
 
-            let name = if let Some(file_names) = &file_names {
-                file_names.get(i).cloned()
-            } else {
-                None
-            };
-
-            let unknown1 = if let Some(unknown_data1) = &unknown_data1 {
-                unknown_data1.get(i).cloned()
-            } else {
-                None
-            };
-
             // Build the entry from the data we now know
             let entry = Entry {
                 index: i,
                 offset: offset_info.offset,
                 length: offset_info.length,
-                unknown1,
+                unknown1: unknown_data1.get(i).cloned(),
+                underlay: underlays.get(i).copied(),
                 data,
-                name,
+                name: file_names.get(i).cloned(),
                 id: header.id_start + i as u32,
             };
             entries.push(entry);

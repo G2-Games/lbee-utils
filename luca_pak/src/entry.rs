@@ -17,6 +17,8 @@ pub struct Entry {
     /// ???
     pub(super) unknown1: Option<[u8; 12]>,
 
+    pub(super) underlay: Option<(u16, u16)>,
+
     /// The name of the entry as stored in the PAK
     pub(super) name: Option<String>,
 
@@ -35,6 +37,10 @@ impl Entry {
 
     pub fn index(&self) -> usize {
         self.index
+    }
+
+    pub fn underlay(&self) -> Option<(u16, u16)> {
+        self.underlay
     }
 
     pub fn id(&self) -> u32 {
