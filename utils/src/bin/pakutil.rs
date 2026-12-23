@@ -4,7 +4,7 @@ use clap::{
 };
 use lbee_utils::{to_pretty_size, version};
 use luca_pak::Pak;
-use std::{fs, os::unix::fs::MetadataExt, path::PathBuf, process::exit};
+use std::{fs, path::PathBuf, process::exit};
 use owo_colors::OwoColorize;
 
 /// Utility to maniuplate PAK archive files from the LUCA System game engine by
@@ -84,7 +84,18 @@ fn main() {
         Err(err) => fmt_error(&format!("Could not open PAK file: {}", err)).exit(),
     };
 
-    let size = fs::metadata(pak.path()).unwrap().size();
+    let size = {
+        #[cfg(not(target_os = "windows"))]
+        {
+            use std::os::unix::fs::MetadataExt;
+            fs::metadata(pak.path()).unwrap().size()
+        }
+
+        #[cfg(target_os = "windows")]
+        {
+            pak.header().block_size() as u64 * pak.header().entry_count() as u64
+        }
+    };
 
     let command = match cli.command {
         Some(c) => c,
