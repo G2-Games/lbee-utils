@@ -1,7 +1,7 @@
 use clap::{error::ErrorKind, ArgAction, Error, Parser, Subcommand};
 use cz::{common::{CzVersion, ExtendedHeader}, CzFile};
 use image::ColorType;
-use lbee_utils::version;
+use lbee_utils::{to_pretty_size, version};
 use owo_colors::OwoColorize;
 use std::{
     fs, num::ParseIntError, path::{Path, PathBuf}, process::exit
@@ -116,6 +116,13 @@ enum Commands {
         /// Set the extended header offset (ex. 82x73)
         #[arg(short, long, value_name = "OFFSET")]
         offset: Option<String>,
+    },
+
+    /// Print some information about CZ file
+    Info {
+        /// Input CZ file of any type
+        #[arg(value_name = "CZ FILE")]
+        input: PathBuf,
     },
 }
 
@@ -451,6 +458,34 @@ fn main() {
             };
 
             cz.save_as_cz(output).expect("Saving CZ file failed");
+        }
+        Commands::Info {
+            input,
+        } => {
+            if !input.exists() {
+                pretty_error("The input file/folder provided does not exist");
+                exit(1);
+            }
+
+            let cz = cz::open(input).unwrap();
+
+            println!("Version:     {:?}", cz.header().version());
+            println!("Resolution:  {} × {}", cz.header().width(), cz.header().height());
+            println!("Color Depth: {} bit", cz.header().depth());
+            println!("Bitmap Size: {}", to_pretty_size(cz.as_raw().len() as u64));
+
+            println!("Extended Header:");
+            if let Some(ext) = cz.extended_header() {
+                println!("    Offset: {} × {}", ext.offset_x, ext.offset_y);
+                println!("    Crop:   {} × {}", ext.crop_width, ext.crop_height);
+                println!("    Bounds: {} × {}", ext.bounds_width, ext.bounds_height);
+
+                if let Some(uw) = ext.unknown_width && let Some(uh) = ext.unknown_height {
+                    println!("    Unknown: {} × {}", uw, uh);
+                }
+            } else {
+                println!("    None");
+            }
         }
     }
 }
